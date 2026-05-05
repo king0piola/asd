@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>NeuroBot 3.0 · Autoencoder Robusto · Coherencia Total</title>
+    <!-- TensorFlow.js vía CDN (Netlify friendly) -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.15.0/dist/tf.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+        body {
+            background: radial-gradient(circle at 10% 20%, #0a0f1e, #0a0a1a);
+            min-height: 100vh;
+            padding: 1.5rem;
+        }
+        .app {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        .header {
+            background: rgba(20, 30, 45, 0.8);
+            backdrop-filter: blur(12px);
+            border-radius: 1.5rem;
+            padding: 1rem 2rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            border: 1px solid rgba(59,130,246,0.4);
+        }
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+        .logo-icon { font-size: 2rem; }
+        .logo-text h1 {
+            background: linear-gradient(135deg, #fff, #60a5fa);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-size: 1.3rem;
+        }
+        .stat-card {
+            background: #0f172a;
+            border-radius: 1rem;
+            padding: 0.3rem 1rem;
+            text-align: center;
+        }
+        .stat-number {
+            color: #3b82f6;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        .dashboard {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+        .chat-panel {
+            flex: 2.5;
+            min-width: 300px;
+            background: rgba(15, 25, 35, 0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #2d3a4e;
+        }
+        .chat-header {
+            background: rgba(0,0,0,0.4);
+            padding: 1rem;
+            border-bottom: 1px solid #2d3a4e;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .status {
+            width: 10px;
+            height: 10px;
+            background: #f59e0b;
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+        .status.ready {
+            background: #10b981;
+        }
+        .chat-messages {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            height: 520px;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .message {
+            max-width: 85%;
+            animation: fadeIn 0.2s ease;
+        }
+        .message.user { align-self: flex-end; }
+        .message.bot { align-self: flex-start; }
+        .avatar {
+            font-size: 0.7rem;
+            margin-bottom: 0.2rem;
+            color: #94a3b8;
+        }
+        .bubble {
+            padding: 0.7rem 1rem;
+            border-radius: 1.2rem;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+        .user .bubble {
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            color: white;
+        }
+        .bot .bubble {
+            background: #1e293b;
+            border: 1px solid #3b82f6;
+            color: #e2e8f0;
+        }
+        .input-area {
+            display: flex;
+            gap: 0.5rem;
+            padding: 1rem;
+            background: #0f172a;
+            border-top: 1px solid #2d3a4e;
+        }
+        .input-area input {
+            flex: 1;
+            padding: 0.7rem 1rem;
+            border-radius: 2rem;
+            border: none;
+            background: #1e293b;
+            color: white;
+            outline: none;
+        }
+        .input-area button {
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border: none;
+            padding: 0 1.2rem;
+            border-radius: 2rem;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .train-panel {
+            flex: 1.3;
+            min-width: 280px;
+            background: rgba(15, 25, 35, 0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 1.5rem;
+            border: 1px solid #2d3a4e;
+            overflow-y: auto;
+            max-height: 90vh;
+        }
+        .train-header {
+            background: rgba(0,0,0,0.4);
+            padding: 1rem;
+            position: sticky;
+            top: 0;
+        }
+        .train-content {
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .train-card {
+            background: #0f172a;
+            border-radius: 1rem;
+            padding: 1rem;
+            border: 1px solid #334155;
+        }
+        .train-title {
+            color: #94a3b8;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+        textarea, input {
+            width: 100%;
+            background: #0a0f1a;
+            border: 1px solid #334155;
+            border-radius: 0.7rem;
+            padding: 0.6rem;
+            color: white;
+            resize: vertical;
+        }
+        button.small, button.primary {
+            background: #1e293b;
+            border: 1px solid #3b82f6;
+            padding: 0.4rem 0.8rem;
+            border-radius: 1.5rem;
+            color: white;
+            cursor: pointer;
+            margin-top: 0.5rem;
+        }
+        .primary {
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border: none;
+        }
+        .knowledge-list {
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        .knowledge-item {
+            background: #0a0f1a;
+            border-radius: 0.7rem;
+            padding: 0.4rem;
+            margin-bottom: 0.3rem;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.7rem;
+        }
+        .loader {
+            width: 14px;
+            height: 14px;
+            border: 2px solid #ccc;
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            display: inline-block;
+            animation: spin 0.6s linear infinite;
+            margin-left: 8px;
+        }
+        .progress-bar {
+            background: #1e293b;
+            border-radius: 20px;
+            height: 6px;
+            margin-top: 8px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            background: #3b82f6;
+            width: 0%;
+            height: 100%;
+            transition: width 0.2s;
+        }
+        iframe.sandbox-canvas {
+            background: white;
+            border: none;
+            border-radius: 0.5rem;
+            width: 100%;
+            height: 200px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse { 0%,100%{ opacity:1; } 50%{ opacity:0.5; } }
+        footer { font-size: 0.6rem; text-align: center; padding: 0.5rem; color: #5b6e8c; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="header">
+        <div class="logo"><div class="logo-icon">🧠⚙️</div><div class="logo-text"><h1>NeuroBot 3.0 · Coherencia Total</h1></div></div>
+        <div class="stat-card"><div class="stat-number" id="chunkCount">0</div><div>fragmentos</div></div>
+    </div>
+    <div class="dashboard">
+        <div class="chat-panel">
+            <div class="chat-header">
+                <div class="status" id="trainingStatus"></div>
+                <span style="color:white;">🤖 <span id="statusText">Inicializando red neuronal...</span></span>
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <div class="message bot">
+                    <div class="avatar">🧠 NeuroBot</div>
+                    <div class="bubble">🔄 <strong>Cargando autoencoder con bigramas...</strong><br>Por favor espera mientras entreno con el conocimiento inicial.</div>
+                    <div class="msg-time">ahora</div>
+                </div>
+            </div>
+            <div class="input-area"><input id="userInput" placeholder="Pregunta lo que quieras..."><button id="sendBtn">Enviar</button></div>
+        </div>
+        <div class="train-panel">
+            <div class="train-header"><h3 style="color:white;">📖 Entrenamiento Neural</h3></div>
+            <div class="train-content">
+                <div class="train-card"><div class="train-title">📝 Texto / código</div><textarea id="rawText" rows="2" placeholder="Ej: 'En Argentina se come asado y empanadas'"></textarea><button id="addTextBtn" class="primary">➕ Añadir (reentrenamiento automático)</button></div>
+                <div class="train-card"><div class="train-title">🌐 Aprender de URL</div><input id="webUrl" placeholder="https://es.wikipedia.org/wiki/Gastronomía_de_Argentina"><button id="fetchWebBtn" class="primary">📥 Extraer y aprender</button></div>
+                <div class="train-card"><div class="train-title">❓ Pregunta + Respuesta exacta</div><input id="qaQ" placeholder="Pregunta: ¿Qué se come en Argentina?"><input id="qaA" placeholder="Respuesta: Asado, empanadas, mate"><button id="addQaBtn" class="small">📌 Guardar QA</button></div>
+                <div class="train-card"><div class="train-title">📂 Subir libro / .txt</div><input type="file" id="fileInput" accept=".txt"><button id="uploadBtn" class="small">📖 Procesar y aprender</button></div>
+                <div class="train-card"><div class="train-title">🧠 Conocimiento actual</div><div id="knowledgeList" class="knowledge-list"></div><div style="display:flex; gap:0.5rem; margin-top:0.5rem;"><button id="resetDemoBtn" class="small">🔄 Demo inicial</button><button id="clearAllBtn" class="small">🗑️ Borrar todo</button></div></div>
+                <div class="progress-bar" id="trainProgress"><div class="progress-fill"></div></div>
+                <footer>Autoencoder con bigramas · Embedding semántico · Sandbox seguro para canvas</footer>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    (function(){
+        // ---------- CONFIGURACIÓN GLOBAL ----------
+        let knowledge = [];               // { id, text, source }
+        let autoencoder = null;           // modelo completo (input -> embedding -> reconstrucción)
+        let embeddingModel = null;        // modelo para obtener embedding (input -> embedding)
+        let embeddings = new Map();        // id -> vector (dimensión EMBEDDING_DIM)
+        let isModelReady = false;
+        let vocab = {};
+        let embeddingLayerRef = null;      // REFERENCIA DIRECTA A LA CAPA (soluciona bug crítico)
+        let trainTimeout = null;
+        let isTraining = false;
+        
+        // Parámetros mejorados
+        const VOCAB_MAX = 200;             // más palabras únicas
+        const EMBEDDING_DIM = 48;          // mayor capacidad semántica
+        const EPOCHS = 24;                 // equilibrado para web
+        const STORAGE_KEY = "neurobot_knowledge_v5";
+        
+        // ---------- TOKENIZACIÓN AVANZADA (con bigramas y mantenimiento de palabras cortas) ----------
+        function tokenize(str) {
+            let words = str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^\w\s]/g, '')
+                .split(/\s+/)
+                .filter(w => w.length > 0);   // conserva "no", "sí", "es"
+            // Añadir bigramas para contexto semántico
+            let bigrams = [];
+            for (let i = 0; i < words.length - 1; i++) {
+                bigrams.push(words[i] + "_" + words[i+1]);
+            }
+            return [...words, ...bigrams];
+        }
+        
+        // Construir vocabulario (solo con los fragmentos actuales)
+        function buildVocabulary() {
+            const freq = new Map();
+            for (let k of knowledge) {
+                const tokens = tokenize(k.text);
+                for (let t of tokens) freq.set(t, (freq.get(t) || 0) + 1);
+            }
+            const sorted = Array.from(freq.entries()).sort((a,b) => b[1] - a[1]);
+            vocab = {};
+            for (let i = 0; i < Math.min(VOCAB_MAX, sorted.length); i++) {
+                vocab[sorted[i][0]] = i;
+            }
+        }
+        
+        // Vector BoW normalizado (con soporte para bigramas)
+        function textToVector(text) {
+            const tokens = tokenize(text);
+            const vec = new Array(VOCAB_MAX).fill(0);
+            for (let t of tokens) {
+                const idx = vocab[t];
+                if (idx !== undefined) vec[idx] += 1;
+            }
+            let sum = vec.reduce((a,b)=>a+b,0);
+            if (sum > 0) for (let i=0; i<vec.length; i++) vec[i] /= sum;
+            return vec;
+        }
+        
+        // ---------- CREACIÓN DEL AUTOENCODER (con referencia a la capa embedding) ----------
+        async function createAutoencoder() {
+            const input = tf.input({ shape: [VOCAB_MAX] });
+            const encoded = tf.layers.dense({ units: 128, activation: 'relu' }).apply(input);
+            // CAPA EMBEDDING: guardamos referencia DIRECTA (evita buscar por nombre frágil)
+            embeddingLayerRef = tf.layers.dense({ units: EMBEDDING_DIM, activation: 'linear', name: 'embedding_core' });
+            const embedding = embeddingLayerRef.apply(encoded);
+            // Decodificador
+            const decoded = tf.layers.dense({ units: VOCAB_MAX, activation: 'linear' }).apply(embedding);
+            const model = tf.model({ inputs: input, outputs: decoded });
+            model.compile({ optimizer: 'adam', loss: 'meanSquaredError' });
+            return model;
+        }
+        
+        // Modelo de embedding (usando la capa referenciada)
+        function buildEmbeddingModel() {
+            if (!autoencoder || !embeddingLayerRef) return null;
+            return tf.model({
+                inputs: autoencoder.input,
+                outputs: embeddingLayerRef.output
+            });
+        }
+        
+        // ---------- ENTRENAMIENTO DIFERIDO CON PROGRESO (debounce) ----------
+        let currentEpoch = 0;
+        async function trainModel(showProgress = true) {
+            if (knowledge.length === 0 || isTraining) return;
+            isTraining = true;
+            updateStatus(false, "Entrenando red neuronal...");
+            if (showProgress) document.getElementById('trainProgress').style.display = 'block';
+            
+            buildVocabulary();
+            if (Object.keys(vocab).length < 3) {
+                console.warn("Vocabulario insuficiente");
+                isTraining = false;
+                isModelReady = false;
+                return;
+            }
+            
+            // Preparar datos
+            const xs = [];
+            for (let k of knowledge) xs.push(textToVector(k.text));
+            if (xs.length === 0) return;
+            const xsTensor = tf.tensor2d(xs);
+            
+            if (!autoencoder) autoencoder = await createAutoencoder();
+            autoencoder.compile({ optimizer: 'adam', loss: 'meanSquaredError' });
+            
+            // Callback de progreso
+            const progressCallback = (epoch, log) => {
+                currentEpoch = epoch;
+                const percent = ((epoch+1) / EPOCHS) * 100;
+                if (showProgress) document.querySelector('#trainProgress .progress-fill').style.width = percent + '%';
+            };
+            
+            await autoencoder.fit(xsTensor, xsTensor, {
+                epochs: EPOCHS,
+                batchSize: 8,
+                verbose: 0,
+                callbacks: { onEpochEnd: progressCallback }
+            });
+            
+            // Crear modelo embedding
+            embeddingModel = buildEmbeddingModel();
+            if (!embeddingModel) {
+                throw new Error("No se pudo crear el modelo de embedding");
+            }
+            // Obtener embeddings
+            const embTensor = embeddingModel.predict(xsTensor);
+            const embArray = await embTensor.array();
+            embeddings.clear();
+            for (let i=0; i<knowledge.length; i++) {
+                embeddings.set(knowledge[i].id, embArray[i]);
+            }
+            
+            xsTensor.dispose();
+            embTensor.dispose();
+            isModelReady = true;
+            isTraining = false;
+            if (showProgress) {
+                document.getElementById('trainProgress').style.display = 'none';
+                document.querySelector('#trainProgress .progress-fill').style.width = '0%';
+            }
+            updateStatus(true, "Red neuronal lista ✅");
+            updateUI();
+            console.log("Entrenamiento completado con", knowledge.length, "fragmentos");
+        }
+        
+        // Programar entrenamiento diferido (no se ejecuta inmediatamente)
+        function scheduleTraining() {
+            if (trainTimeout) clearTimeout(trainTimeout);
+            trainTimeout = setTimeout(() => { trainModel(true); }, 1200);
+        }
+        
+        // ---------- BÚSQUEDA SEMÁNTICA (coseno con vectores de embedding) ----------
+        function findBestResponse(query) {
+            if (!isModelReady || knowledge.length === 0 || !embeddingModel) return null;
+            const qVec = textToVector(query);
+            const qTensor = tf.tensor2d([qVec]);
+            let qEmb;
+            try {
+                qEmb = embeddingModel.predict(qTensor);
+            } catch(e) { 
+                qTensor.dispose();
+                return null;
+            }
+            const qArr = qEmb.arraySync()[0];
+            qTensor.dispose();
+            qEmb.dispose();
+            
+            let bestId = null;
+            let bestSim = -1;
+            for (let [id, emb] of embeddings.entries()) {
+                let dot = 0, normQ = 0, normD = 0;
+                for (let i=0; i<qArr.length; i++) {
+                    dot += qArr[i] * emb[i];
+                    normQ += qArr[i]*qArr[i];
+                    normD += emb[i]*emb[i];
+                }
+                if (normQ === 0 || normD === 0) continue;
+                let sim = dot / (Math.sqrt(normQ) * Math.sqrt(normD));
+                if (sim > bestSim) { bestSim = sim; bestId = id; }
+            }
+            if (bestSim < 0.18) return null;
+            return knowledge.find(k => k.id === bestId);
+        }
+        
+        async function getResponse(question) {
+            if (!isModelReady) return "🧠 La red neuronal aún está entrenándose. Espera un momento.";
+            const best = findBestResponse(question);
+            if (!best) return "📭 No tengo información sobre eso. Enséñame un texto, URL o pregunta+respuesta en el panel derecho.";
+            let answer = best.text;
+            const qaMatch = answer.match(/^Q:\s*(.*?)\s*A:\s*(.*)$/is);
+            if (qaMatch) answer = `📌 ${qaMatch[2].trim()}`;
+            const lowerQ = question.toLowerCase();
+            // Detectar canvas y usar sandbox seguro
+            if ((lowerQ.includes("canvas") || lowerQ.includes("dibuj")) && (answer.includes("ctx.") || answer.includes("fillRect") || answer.includes("arc"))) {
+                let code = "";
+                const lines = answer.split('\n');
+                for (let l of lines) if (l.includes('ctx.') || l.includes('fillRect') || l.includes('arc')) code += l + '\n';
+                if (code.length > 10) {
+                    const fullCode = "ctx.clearRect(0,0,canvas.width,canvas.height);\n" + code;
+                    return { text: answer, canvasCode: fullCode };
+                }
+            }
+            return { text: answer };
+        }
+        
+        // ---------- GESTIÓN DE CONOCIMIENTO ----------
+        async function addKnowledge(text, src) {
+            if (!text || text.trim().length < 4) return false;
+            knowledge.push({ id: Date.now()+Math.random(), text: text.trim(), source: src });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(knowledge));
+            scheduleTraining();   // entrenamiento diferido
+            updateUI();
+            return true;
+        }
+        
+        async function removeKnowledge(id) {
+            knowledge = knowledge.filter(k => k.id !== id);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(knowledge));
+            scheduleTraining();
+            updateUI();
+        }
+        
+        async function clearAll() {
+            if (confirm("⚠️ ¿Borrar todo el conocimiento?")) {
+                knowledge = [];
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(knowledge));
+                scheduleTraining();
+                updateUI();
+            }
+        }
+        
+        async function resetDemo() {
+            if (confirm("🔄 Restaurar demostración inicial?")) {
+                knowledge = [
+                    { id: 1, text: "En Argentina se come mucho asado, empanadas, locro y alfajores.", source: "demo" },
+                    { id: 2, text: "Python es un lenguaje de programación interpretado, creado por Guido van Rossum.", source: "demo" },
+                    { id: 3, text: "Q: ¿Qué se come en Argentina?\nA: Asado, empanadas, dulce de leche, mate.", source: "demo" },
+                    { id: 4, text: "Código canvas: ctx.fillStyle = 'red'; ctx.fillRect(50,50,100,100);", source: "demo" }
+                ];
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(knowledge));
+                scheduleTraining();
+                updateUI();
+            }
+        }
+        
+        // Aprender de URL con proxy robusto
+        async function learnFromUrl(url) {
+            const proxy = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+            try {
+                const res = await fetch(proxy);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const html = await res.text();
+                const div = document.createElement('div');
+                div.innerHTML = html;
+                div.querySelectorAll('script, style, link, meta').forEach(el => el.remove());
+                let text = div.innerText || "";
+                text = text.replace(/\s+/g, ' ').replace(/\n\s*\n/g, '\n').trim();
+                const sentences = text.split(/[.!?]\s+/).filter(s => s.length > 70);
+                let added = 0;
+                for (let s of sentences.slice(0, 12)) if (await addKnowledge(s, "web")) added++;
+                alert(`✅ Aprendidos ${added} fragmentos de la web. La red se reentrenará en breve.`);
+            } catch(e) {
+                alert("❌ Error al obtener la URL. Puede ser bloqueada o no accesible.");
+            }
+        }
+        
+        function processFile(file) {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const content = e.target.result;
+                const frags = content.split(/\n\s*\n/);
+                let added = 0;
+                for (let f of frags) if (f.trim().length > 45 && await addKnowledge(f.trim(), "file")) added++;
+                alert(`📚 ${added} fragmentos añadidos. La red se reentrenará en breve.`);
+            };
+            reader.readAsText(file);
+        }
+        
+        // ---------- UI SEGURA PARA CANVAS (iframe sandbox) ----------
+        function addCanvasSandbox(code) {
+            const iframeId = 'sandbox_' + Date.now();
+            // Escapar el código para insertarlo dentro de srcdoc
+            const escapedCode = code.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/<\/script>/gi, '<\\/script>');
+            const html = `<iframe id="${iframeId}" sandbox="allow-same-origin allow-scripts" class="sandbox-canvas" srcdoc="<html><body style='margin:0;background:white;'><canvas id='c' width='350' height='200'></canvas><script>window.onload=function(){var canvas=document.getElementById('c');var ctx=canvas.getContext('2d');try{${escapedCode}}catch(e){console.error(e)}}<\/script></body></html>" style="width:100%;height:200px;border:none;border-radius:8px;"></iframe><details><summary>📜 Código</summary><pre style="background:#0f0f1a;padding:0.5rem;border-radius:0.5rem;font-size:0.7rem;overflow-x:auto;">${escapeHtml(code)}</pre></details>`;
+            addMessage(html, 'bot', true);
+        }
+        
+        // ---------- CHAT Y MENSAJES ----------
+        const chatDiv = document.getElementById('chatMessages');
+        function addMessage(text, sender, isHtml=false) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${sender}`;
+            const avatarDiv = document.createElement('div');
+            avatarDiv.className = 'avatar';
+            avatarDiv.innerText = sender === 'user' ? '👤 Tú' : '🧠 NeuroBot';
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.className = 'bubble';
+            if (isHtml) bubbleDiv.innerHTML = text;
+            else bubbleDiv.innerText = text;
+            const timeSpan = document.createElement('div');
+            timeSpan.className = 'msg-time';
+            timeSpan.innerText = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+            msgDiv.appendChild(avatarDiv);
+            msgDiv.appendChild(bubbleDiv);
+            msgDiv.appendChild(timeSpan);
+            chatDiv.appendChild(msgDiv);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+        }
+        
+        function escapeHtml(str) {
+            return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
+        }
+        
+        async function sendMessage() {
+            const input = document.getElementById('userInput');
+            const q = input.value.trim();
+            if (!q) return;
+            addMessage(q, 'user');
+            input.value = '';
+            const thinkId = 'think_' + Date.now();
+            const thinkDiv = document.createElement('div');
+            thinkDiv.className = 'message bot';
+            thinkDiv.id = thinkId;
+            thinkDiv.innerHTML = `<div class="avatar">🧠 NeuroBot</div><div class="bubble">🔍 Procesando... <span class="loader"></span></div>`;
+            chatDiv.appendChild(thinkDiv);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+            const resp = await getResponse(q);
+            document.getElementById(thinkId)?.remove();
+            if (typeof resp === 'object' && resp.canvasCode) {
+                addMessage(resp.text, 'bot', true);
+                addCanvasSandbox(resp.canvasCode);
+            } else {
+                addMessage(resp.text || resp, 'bot', true);
+            }
+        }
+        
+        function updateUI() {
+            const container = document.getElementById('knowledgeList');
+            if (!container) return;
+            container.innerHTML = '';
+            knowledge.slice().reverse().forEach(k => {
+                const preview = k.text.length > 50 ? k.text.slice(0,50)+'...' : k.text;
+                const div = document.createElement('div');
+                div.className = 'knowledge-item';
+                div.innerHTML = `<span style="flex:1;cursor:pointer;" title="${escapeHtml(k.text)}">📘 ${escapeHtml(preview)}</span><button class="del-know" data-id="${k.id}">✖️</button>`;
+                container.appendChild(div);
+            });
+            document.querySelectorAll('.del-know').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const id = Number(btn.getAttribute('data-id'));
+                    await removeKnowledge(id);
+                });
+            });
+            document.getElementById('chunkCount').innerText = knowledge.length;
+        }
+        
+        function updateStatus(ready, customText = null) {
+            const dot = document.getElementById('trainingStatus');
+            const textSpan = document.getElementById('statusText');
+            if (ready) {
+                dot.className = 'status ready';
+                textSpan.innerText = customText || 'Red neuronal lista ✅';
+            } else {
+                dot.className = 'status';
+                textSpan.innerText = customText || 'Entrenando red neuronal...';
+            }
+            // Si el mensaje de bienvenida aún es de carga, actualizarlo
+            if (ready && document.querySelector('.message.bot:first-child .bubble')?.innerText.includes('Cargando')) {
+                const firstBubble = document.querySelector('.message.bot:first-child .bubble');
+                if (firstBubble) firstBubble.innerHTML = "✅ Red neuronal entrenada (autoencoder con bigramas).\n\nPuedes preguntarme y solo responderé con lo que me enseñes.";
+            }
+        }
+        
+        // ---------- CARGA INICIAL ----------
+        async function loadInitial() {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if (stored) {
+                try { knowledge = JSON.parse(stored); } catch(e){}
+            }
+            if (!knowledge || knowledge.length === 0) {
+                knowledge = [
+                    { id: 1, text: "En Argentina se come asado y empanadas.", source: "demo" },
+                    { id: 2, text: "Python es un lenguaje de programación.", source: "demo" },
+                    { id: 3, text: "Q: ¿Qué se come en Argentina?\nA: Asado, empanadas, mate.", source: "demo" }
+                ];
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(knowledge));
+            }
+            updateUI();
+            // Entrenamiento inicial sin mostrar barra de progreso completa (solo indicador)
+            await trainModel(false);
+        }
+        
+        // ---------- EVENTOS ----------
+        document.getElementById('sendBtn').addEventListener('click', sendMessage);
+        document.getElementById('userInput').addEventListener('keypress', e => { if(e.key === 'Enter') sendMessage(); });
+        document.getElementById('addTextBtn').addEventListener('click', async () => {
+            const txt = document.getElementById('rawText').value.trim();
+            if (txt) {
+                await addKnowledge(txt, 'manual');
+                document.getElementById('rawText').value = '';
+                alert("✅ Texto almacenado. La red se reentrenará en breve.");
+            } else alert("Escribe algo");
+        });
+        document.getElementById('addQaBtn').addEventListener('click', async () => {
+            const q = document.getElementById('qaQ').value.trim();
+            const a = document.getElementById('qaA').value.trim();
+            if (q && a) {
+                await addKnowledge(`Q: ${q}\nA: ${a}`, 'qa');
+                document.getElementById('qaQ').value = '';
+                document.getElementById('qaA').value = '';
+                alert("QA guardado.");
+            } else alert("Completa pregunta y respuesta");
+        });
+        document.getElementById('fetchWebBtn').addEventListener('click', async () => {
+            let url = document.getElementById('webUrl').value.trim();
+            if (!url) return alert("Introduce URL");
+            if (!url.startsWith('http')) url = 'https://' + url;
+            const btn = document.getElementById('fetchWebBtn');
+            btn.innerText = "⏳ Extrayendo...";
+            btn.disabled = true;
+            await learnFromUrl(url);
+            btn.innerText = "📥 Extraer y aprender";
+            btn.disabled = false;
+            document.getElementById('webUrl').value = '';
+        });
+        document.getElementById('uploadBtn').addEventListener('click', () => {
+            const file = document.getElementById('fileInput').files[0];
+            if (file) processFile(file);
+            else alert("Selecciona archivo .txt");
+            document.getElementById('fileInput').value = '';
+        });
+        document.getElementById('clearAllBtn').addEventListener('click', clearAll);
+        document.getElementById('resetDemoBtn').addEventListener('click', resetDemo);
+        
+        // Arranque
+        loadInitial();
+    })();
+</script>
+</body>
+</html>
